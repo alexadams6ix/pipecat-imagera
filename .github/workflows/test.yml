@@ -1,0 +1,24 @@
+name: test
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { python: "3.11", pipecat: "==1.17.0" }
+          - { python: "3.13", pipecat: "" }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[dev]" "pipecat-ai${{ matrix.pipecat }}"
+      - run: ruff check . && ruff format --check .
+      - run: pytest -q

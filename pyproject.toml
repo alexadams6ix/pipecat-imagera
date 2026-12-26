@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pipecat-imagera"
+version = "0.1.0"
+description = "Image generation for Pipecat with the text-to-image models on the Imagera API"
+readme = "README.md"
+license = "BSD-2-Clause"
+requires-python = ">=3.11"
+dependencies = ["pipecat-ai>=1.17,<2", "aiohttp>=3.11,<4", "Pillow>=11.1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.9"]
+example = ["pipecat-ai[runner,webrtc]"]
+
+[project.urls]
+Homepage = "https://imagera.ai"
+Documentation = "https://platform.imagera.ai/docs"
+Source = "https://github.com/alexadams6ix/pipecat-imagera"
+Changelog = "https://github.com/alexadams6ix/pipecat-imagera/blob/main/CHANGELOG.md"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pipecat_imagera"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
