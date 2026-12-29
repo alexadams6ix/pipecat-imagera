@@ -71,7 +71,7 @@ When the user interrupts, or after `timeout_secs`, the service cancels the run. 
 
 ## Example
 
-[examples/picture.py](examples/picture.py) draws one picture as soon as you connect:
+[examples/picture.py](https://github.com/alexadams6ix/pipecat-imagera/blob/main/examples/picture.py) draws one picture as soon as you connect:
 
 ```bash
 git clone https://github.com/alexadams6ix/pipecat-imagera
@@ -90,6 +90,6 @@ Tested with Pipecat 1.17.0, 1.18.0 and 1.19.0 on Python 3.11, 3.13 and 3.14. The
 uv run --extra dev pytest
 ```
 
-Changes are in [CHANGELOG.md](CHANGELOG.md). Problems and wishes: [open an issue](https://github.com/alexadams6ix/pipecat-imagera/issues).
+Changes are in [CHANGELOG.md](https://github.com/alexadams6ix/pipecat-imagera/blob/main/CHANGELOG.md). Problems and wishes: [open an issue](https://github.com/alexadams6ix/pipecat-imagera/issues).
 
 BSD 2-Clause, like Pipecat.
