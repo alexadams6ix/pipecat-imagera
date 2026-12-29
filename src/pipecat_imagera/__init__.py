@@ -246,7 +246,9 @@ async def _refusal(reply: aiohttp.ClientResponse) -> tuple[ImageraError, bool]:
         code=problem.get("code"),
         fields=[name for name, _ in wrong],
     )
-    return error, bool(problem.get("retryable", reply.status == 429 or reply.status >= 500))
+    # A conflict: the first try under the same key is still being accepted.
+    busy = reply.status == 429 or reply.status >= 500 or problem.get("code") == "idempotency_conflict"
+    return error, bool(problem.get("retryable", busy))
 
 
 def _to_rgb(data: bytes) -> tuple[bytes, tuple[int, int]]:

@@ -201,11 +201,12 @@ async def test_pipecat_learns_what_kind_of_refusal_it_was(
 async def test_a_busy_api_is_asked_again_with_the_same_key() -> None:
     api = Api()
     api.refusals.append((429, {"title": "Too many requests"}, {"Retry-After": "0"}))
+    api.refusals.append((409, {"code": "idempotency_conflict", "title": "Still being accepted"}, {"Retry-After": "0"}))
     async with service(api) as made:
         (frame,) = await draw(made)
     assert isinstance(frame, URLImageRawFrame)
-    first, second = (headers["Idempotency-Key"] for _, _, headers in api.submits)
-    assert first == second
+    keys = [headers["Idempotency-Key"] for _, _, headers in api.submits]
+    assert len(keys) == 3 and len(set(keys)) == 1
 
 
 async def test_a_failed_run_is_an_error_frame() -> None:
