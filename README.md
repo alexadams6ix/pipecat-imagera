@@ -7,7 +7,7 @@ We are the team behind Imagera and we maintain this package. It is a community i
 ## Install
 
 ```bash
-uv add "pipecat-imagera @ git+https://github.com/alexadams6ix/pipecat-imagera"
+uv add pipecat-imagera
 ```
 
 Create a key at [platform.imagera.ai/keys](https://platform.imagera.ai/keys) and set it as `IMAGERA_API_KEY`. The API is paid from a prepaid balance in US dollars, from $5. The default model, Z-Image, cost $0.008 a picture on 26 December 2026.
