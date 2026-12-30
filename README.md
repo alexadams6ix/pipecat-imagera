@@ -34,7 +34,7 @@ async with aiohttp.ClientSession() as session:
     await worker.queue_frame(TextFrame("a paper boat on a dark green lake"))
 ```
 
-The service draws every `TextFrame` that reaches it. In a voice agent, give it a branch of its own or send it prompts from a function call, otherwise it also draws the words the agent is speaking.
+The service draws every `TextFrame` that reaches it. What the user says and what the agent answers also travel as text frames, so in a voice agent put it where only your prompts arrive, for example in a branch of its own that you feed from a function call.
 
 ## Settings
 
@@ -52,7 +52,7 @@ from pipecat.frames.frames import ServiceUpdateSettingsFrame
 await worker.queue_frame(ServiceUpdateSettingsFrame(delta=ImageraImageGenService.Settings(aspect_ratio="9:16")))
 ```
 
-[The list of models](https://api.imagera.ai/v1/models?capability=text-to-image) is public and shows today's prices. A model's own address, such as [/v1/models/seedream-5-5](https://api.imagera.ai/v1/models/seedream-5-5), shows its inputs under `input_schema`. Models with `vector` in their id return SVG files, which a video frame cannot hold.
+[The list of models](https://api.imagera.ai/v1/models?capability=text-to-image) is public and shows today's prices. A model's own address, such as [/v1/models/seedream-5-5](https://api.imagera.ai/v1/models/seedream-5-5), shows its inputs under `input_schema`. Models with `vector` in their id return SVG files, which a video frame cannot hold, so they end in an error.
 
 The constructor also takes `api_key`, `timeout_secs` (120), `poll_interval_secs` (1) and `base_url`.
 
@@ -67,7 +67,9 @@ Anything that goes wrong arrives as an `ErrorFrame` in the API's own words, and 
 - `QUOTA`: the balance is too low, or a spending limit you set on the key is reached.
 - `AUTHENTICATION`: the key is wrong or revoked.
 
-When the user interrupts, or after `timeout_secs`, the service cancels the run. A run that was still in the queue then costs nothing. One that had already started is charged. Refused and failed runs are free.
+When the user interrupts, or after `timeout_secs`, the service asks the API to cancel the run. A run that was still in the queue then costs nothing. One that had already started or finished is charged. Refused and failed runs are free.
+
+Once the API has accepted a run, an error names its request id. If a start gets no clear answer, for example because the line drops, the service asks again under the same key, so it is never charged twice. If no try is answered, the error says that a picture may have been made and charged.
 
 ## Example
 
@@ -84,7 +86,7 @@ Open http://localhost:7860 and press Connect.
 
 ## Compatibility
 
-Tested with Pipecat 1.17.0, 1.18.0 and 1.19.0 on Python 3.11, 3.13 and 3.14. The tests run against a small copy of the API on your own machine, so they need no key and cost nothing:
+Tested with Pipecat 1.17.0, 1.18.0 and 1.19.0 on Python 3.11, 3.13 and 3.14. The example needs Pipecat 1.19. The tests run against a small copy of the API on your own machine, so they need no key and cost nothing:
 
 ```bash
 uv run --extra dev pytest

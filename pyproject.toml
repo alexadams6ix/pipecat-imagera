@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pipecat-imagera"
-version = "0.1.0"
+version = "0.1.1"
 description = "Image generation for Pipecat with the text-to-image models on the Imagera API"
 readme = "README.md"
 license = "BSD-2-Clause"
@@ -13,7 +13,7 @@ dependencies = ["pipecat-ai>=1.17,<2", "aiohttp>=3.11,<4", "Pillow>=11.1"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.9"]
-example = ["pipecat-ai[runner,webrtc]"]
+example = ["pipecat-ai[runner,webrtc]>=1.19"]
 
 [project.urls]
 Homepage = "https://imagera.ai"

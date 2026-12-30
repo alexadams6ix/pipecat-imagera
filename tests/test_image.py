@@ -27,6 +27,16 @@ def png(size: tuple[int, int] = (64, 36), mode: str = "RGB") -> bytes:
     return out.getvalue()
 
 
+async def half_an_answer(request: web.Request) -> web.StreamResponse:
+    """Accept the request, begin to answer, and drop the line."""
+    reply = web.StreamResponse(headers={"Content-Type": "application/json", "Content-Length": "500"})
+    await reply.prepare(request)
+    await reply.write(b'{"request_id": "run-1"')
+    assert request.transport
+    request.transport.close()
+    return reply
+
+
 class Api:
     """Answers like https://api.imagera.ai and remembers what it was asked."""
 
@@ -38,6 +48,8 @@ class Api:
         self.cancelled: list[str] = []
         self.error: dict[str, str] | None = None
         self.slow = 0.0
+        self.lost_starts = 0
+        self.lost_looks = 0
 
     def app(self) -> web.Application:
         app = web.Application()
@@ -54,12 +66,18 @@ class Api:
     async def submit(self, request: web.Request) -> web.Response:
         self.submits.append((request.match_info["model"], await request.json(), dict(request.headers)))
         await asyncio.sleep(self.slow)
+        if self.lost_starts:
+            self.lost_starts -= 1
+            return await half_an_answer(request)
         if self.refusals:
             status, body, headers = self.refusals.popleft()
             return web.json_response(body, status=status, headers=headers, content_type="application/problem+json")
         return web.json_response({"request_id": "run-1", "status": self.next_status()}, status=202)
 
     async def status(self, request: web.Request) -> web.Response:
+        if self.lost_looks:
+            self.lost_looks -= 1
+            return await half_an_answer(request)
         answer: dict[str, Any] = {"request_id": request.match_info["id"], "status": self.next_status()}
         return web.json_response({**answer, "error": self.error} if self.error else answer)
 
@@ -209,6 +227,52 @@ async def test_a_busy_api_is_asked_again_with_the_same_key() -> None:
     assert len(keys) == 3 and len(set(keys)) == 1
 
 
+async def test_a_start_whose_answer_is_lost_is_found_again_under_the_same_key() -> None:
+    api = Api()
+    api.lost_starts = 1
+    async with service(api) as made:
+        (frame,) = await draw(made)
+    assert isinstance(frame, URLImageRawFrame)
+    assert len({headers["Idempotency-Key"] for _, _, headers in api.submits}) == 1
+
+
+@pytest.mark.parametrize("last", ["lost", "refused"])
+async def test_a_start_without_a_clear_answer_is_never_called_free(last: str) -> None:
+    api = Api()
+    api.lost_starts = 3 if last == "lost" else 1
+    api.refusals.append((401, {"title": "The key was revoked."}, {}))
+    async with service(api) as made:
+        _, up = await run_test(
+            made,
+            frames_to_send=[TextFrame("a paper boat")],
+            expected_down_frames=[TextFrame],
+            expected_up_frames=[ErrorFrame],
+        )
+    assert isinstance(up[0], ErrorFrame)
+    assert up[0].error.endswith("so a picture may have been made and charged.")
+    assert up[0].category is (ErrorCategory.CONNECTIVITY if last == "lost" else ErrorCategory.AUTHENTICATION)
+
+
+async def test_a_start_that_never_reached_the_api_says_only_that() -> None:
+    async with aiohttp.ClientSession() as session:
+        made = ImageraImageGenService(aiohttp_session=session, api_key=KEY, base_url="http://127.0.0.1:1")
+        (frame,) = await draw(made)
+    assert isinstance(frame, ErrorFrame)
+    assert "no connection to the API" in frame.error and "charged" not in frame.error
+
+
+async def test_a_run_nobody_can_look_at_any_more_is_cancelled_and_named() -> None:
+    api = Api()
+    api.statuses = deque(["IN_QUEUE"])
+    api.lost_looks = 3
+    async with service(api) as made:
+        (frame,) = await draw(made)
+        await made.cleanup()
+    assert isinstance(frame, ErrorFrame)
+    assert frame.error.endswith("(request run-1)")
+    assert api.cancelled == ["run-1"]
+
+
 async def test_a_failed_run_is_an_error_frame() -> None:
     api = Api()
     api.statuses = deque(["IN_PROGRESS", "FAILED"])
@@ -216,7 +280,7 @@ async def test_a_failed_run_is_an_error_frame() -> None:
     async with service(api) as made:
         (frame,) = await draw(made)
     assert isinstance(frame, ErrorFrame)
-    assert frame.error == "Imagera: The model could not finish this picture."
+    assert frame.error == "Imagera: The model could not finish this picture. (request run-1)"
 
 
 async def test_a_file_that_is_no_picture_is_an_error_frame() -> None:
@@ -234,7 +298,7 @@ async def test_a_run_that_takes_too_long_is_cancelled() -> None:
         (frame,) = await draw(made)
         await asyncio.sleep(0.1)
     assert isinstance(frame, ErrorFrame)
-    assert frame.error == "Imagera: no picture after 0.1 seconds"
+    assert frame.error == "Imagera: no picture after 0.1 seconds (request run-1)"
     assert api.cancelled == ["run-1"]
 
 
@@ -250,6 +314,27 @@ async def test_an_interruption_cancels_the_run(slow: float) -> None:
             expected_down_frames=[TextFrame, InterruptionFrame],
         )
     assert api.cancelled == ["run-1"]
+
+
+async def test_the_end_of_the_pipeline_waits_for_the_cancellation() -> None:
+    api = Api()
+    api.statuses = deque(["IN_QUEUE"])
+    api.slow = 0.3
+    async with service(api) as made:
+        task = asyncio.create_task(draw(made))
+        await asyncio.sleep(0.1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await made.cleanup()
+        assert api.cancelled == ["run-1"]
+
+
+async def test_an_empty_key_is_never_replaced_by_the_one_of_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("IMAGERA_API_KEY", KEY)
+    async with aiohttp.ClientSession(raise_for_status=True) as session:
+        with pytest.raises(ValueError, match="platform.imagera.ai/keys"):
+            ImageraImageGenService(aiohttp_session=session, api_key="")
 
 
 async def test_no_key_is_said_at_the_start(monkeypatch: pytest.MonkeyPatch) -> None:
